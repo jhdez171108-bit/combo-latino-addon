@@ -2,22 +2,29 @@
 set -euo pipefail
 
 DOMAIN="${DOMAIN:-}"
+DUCKDNS_TOKEN="${DUCKDNS_TOKEN:-}"
 if [ -z "$DOMAIN" ]; then
-  echo "Uso: DOMAIN=miaddon.duckdns.org bash deploy/install.sh"
+  echo "Uso: DOMAIN=miaddon.duckdns.org [DUCKDNS_TOKEN=xxx] bash deploy/install.sh"
   exit 1
 fi
 
 SRC_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_DIR="/opt/combo-addon"
 
-echo "==> Copiando addon a $APP_DIR"
-sudo mkdir -p "$APP_DIR"
-sudo cp -r "$SRC_DIR/package.json" "$SRC_DIR/src" "$SRC_DIR/assets" "$SRC_DIR/Dockerfile" "$APP_DIR/"
-
 if ! command -v docker >/dev/null 2>&1; then
   echo "==> Instalando Docker"
   curl -fsSL https://get.docker.com | sudo sh
 fi
+
+if [ -n "$DUCKDNS_TOKEN" ]; then
+  echo "==> Actualizando DuckDNS ($DOMAIN)"
+  SUB="${DOMAIN%.duckdns.org}"
+  curl -fsS "https://www.duckdns.org/update?domains=${SUB}&token=${DUCKDNS_TOKEN}&ip=" >/dev/null || true
+fi
+
+echo "==> Copiando addon a $APP_DIR"
+sudo mkdir -p "$APP_DIR"
+sudo cp -r "$SRC_DIR/package.json" "$SRC_DIR/src" "$SRC_DIR/assets" "$SRC_DIR/Dockerfile" "$APP_DIR/"
 
 echo "==> Construyendo imagen"
 sudo docker build -t combo-addon "$APP_DIR"
@@ -45,14 +52,19 @@ $DOMAIN {
 EOF
 sudo systemctl reload caddy 2>/dev/null || sudo systemctl restart caddy
 
+echo "==> Abriendo puertos 80/443 en el firewall de la instancia"
 if command -v iptables >/dev/null 2>&1; then
-  sudo iptables -C INPUT -p tcp --dport 80 -j ACCEPT 2>/dev/null || sudo iptables -I INPUT -p tcp --dport 80 -j ACCEPT
-  sudo iptables -C INPUT -p tcp --dport 443 -j ACCEPT 2>/dev/null || sudo iptables -I INPUT -p tcp --dport 443 -j ACCEPT
-  if command -v netfilter-persistent >/dev/null 2>&1; then sudo netfilter-persistent save >/dev/null 2>&1 || true; fi
+  sudo iptables -C INPUT -p tcp --dport 80 -j ACCEPT 2>/dev/null || sudo iptables -I INPUT 1 -p tcp --dport 80 -j ACCEPT
+  sudo iptables -C INPUT -p tcp --dport 443 -j ACCEPT 2>/dev/null || sudo iptables -I INPUT 1 -p tcp --dport 443 -j ACCEPT
+  if ! command -v netfilter-persistent >/dev/null 2>&1; then
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y iptables-persistent >/dev/null 2>&1 || true
+  fi
+  command -v netfilter-persistent >/dev/null 2>&1 && sudo netfilter-persistent save >/dev/null 2>&1 || true
 fi
 
-echo "==> Comprobando"
-sleep 2
+echo "==> Comprobando https://$DOMAIN/health"
+sleep 3
 curl -fsS "https://$DOMAIN/health" || true
 echo
-echo "Listo. Instala este manifest: https://$DOMAIN/manifest.json"
+echo "Listo. Manifest: https://$DOMAIN/manifest.json"
+echo "Actualizar: cd combo-addon && git pull && DOMAIN=$DOMAIN bash deploy/install.sh"
