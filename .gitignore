@@ -1,0 +1,4 @@
+bin/
+*.log
+*.out
+node_modules/

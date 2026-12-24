@@ -1,0 +1,12 @@
+﻿{
+  "name": "combo-latino-addon",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Addon de Stremio con catalogo y streams en espanol latino (MP4/HLS directos) para Roku, Tavo TV, Stroku y Stremio.",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "make-logo": "node scripts/make-logo.mjs"
+  },
+  "engines": { "node": ">=20" }
+}
